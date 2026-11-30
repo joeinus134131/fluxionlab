@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardSchema, checkBoard, courtyard, footprintPads, placedPads, type Board, type Component } from "@/lib/pcb";
+import {
+  boardSchema,
+  checkBoard,
+  courtyard,
+  footprintPads,
+  MODULE_OUTLINES,
+  placedPads,
+  type Board,
+  type Component,
+} from "@/lib/pcb";
+import { parseBoard } from "@/lib/pcb-ai";
 import { analyzeBoard } from "@/lib/pcb-analysis";
 import { runDrc } from "@/lib/pcb-drc";
 import { CLEARANCE, routeBoard } from "@/lib/pcb-router";
@@ -8,6 +18,7 @@ import { blinker, net, part } from "./helpers";
 
 const ALL_FOOTPRINTS = [
   ..."0603 0805 1206 AXIAL RADIAL LED_5MM TO92 TO220 SOT23 SOT223 TACT_6MM MOUNTING_HOLE_M3".split(" "),
+  ...Object.keys(MODULE_OUTLINES),
   ...Array.from({ length: 19 }, (_, i) => `DIP-${4 + i * 2}`),
   ...Array.from({ length: 11 }, (_, i) => `SOIC-${8 + i * 2}`),
   ...Array.from({ length: 40 }, (_, i) => `PINHEADER-${i + 1}`),
@@ -35,6 +46,43 @@ test("setiap footprint: nomor pin unik dan jarak antar-pad cukup", () => {
   for (const name of ["DIP-5", "DIP-42", "SOIC-6", "PINHEADER-41", "constructor", "QFN-32"]) {
     assert.equal(footprintPads(name), null, name);
   }
+});
+
+test("modul: jarak baris pin, badan ikut diputar, dan menutupi semua pad", () => {
+  const span = (name: string) => {
+    const xs = footprintPads(name)!.map((pad) => pad.x);
+    return Number((Math.max(...xs) - Math.min(...xs)).toFixed(2));
+  };
+  assert.equal(span("ARDUINO_NANO"), 15.24);
+  assert.equal(span("DFPLAYER_MINI"), 17.78);
+  assert.deepEqual(courtyard(part("U1", "RTC_DS3231", 50, 50)), { x1: 48.5, y1: 39, x2: 86.5, y2: 61 });
+  assert.deepEqual(courtyard(part("U1", "RTC_DS3231", 50, 50, 90)), { x1: 39, y1: 48.5, x2: 61, y2: 86.5 });
+  for (const name of Object.keys(MODULE_OUTLINES)) {
+    for (const rotation of [0, 90, 180, 270] as const) {
+      const component = part("U1", name, 70, 70, rotation);
+      const yard = courtyard(component);
+      for (const pad of placedPads(component)) {
+        assert.ok(pad.x - pad.w / 2 >= yard.x1 && pad.x + pad.w / 2 <= yard.x2, `${name} ${rotation}`);
+        assert.ok(pad.y - pad.h / 2 >= yard.y1 && pad.y + pad.h / 2 <= yard.y2, `${name} ${rotation}`);
+      }
+    }
+  }
+});
+
+test("balasan AI dengan teks kepanjangan dipotong, bukan ditolak", () => {
+  const long = "x".repeat(5000);
+  const reply = {
+    ...blinker,
+    name: long,
+    notes: long,
+    components: blinker.components.map((component) => ({ ...component, value: long })),
+  };
+  const board = parseBoard(JSON.stringify(reply));
+  assert.deepEqual(
+    [board.name.length, board.notes.length, board.components[0].value.length],
+    [120, 4000, 60],
+  );
+  assert.throws(() => parseBoard(JSON.stringify({ ...blinker, components: [null] })), /tidak valid/);
 });
 
 test("pemeriksaan menemukan masalah netlist dan tata letak", () => {

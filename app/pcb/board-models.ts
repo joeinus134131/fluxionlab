@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { placedPads, type Board, type Component, type PlacedPad } from "@/lib/pcb";
+import { MODULE_OUTLINES, placedPads, type Board, type Component, type PlacedPad } from "@/lib/pcb";
 import { VIA_DRILL, VIA_SIZE, type Point, type Routing } from "@/lib/pcb-router";
 import { PIN1_DOT, silkscreen, SILK_WIDTH, type Silk } from "@/lib/pcb-silk";
 import type { Layers } from "./board-view";
@@ -23,6 +23,9 @@ const COLORS = {
   metal: "#c3c9d1",
   led: "#ef4444",
   can: "#31456b",
+  nano: "#12597a",
+  dfplayer: "#1d3f8f",
+  rtc: "#1e4fa3",
 };
 
 const material = (color: string, options: THREE.MeshStandardMaterialParameters = {}) =>
@@ -46,6 +49,47 @@ function strip(parent: THREE.Object3D, a: Point, b: Point, width: number, y: num
   mesh.rotation.y = -Math.atan2(dz, dx);
 }
 
+/** Modul siap colok: dudukan header, PCB modul, dan bagian utamanya. Digambar pada rotasi 0 lalu diputar. */
+function moduleBody(group: THREE.Group, component: Component, pads: PlacedPad[]) {
+  const turned = new THREE.Group();
+  turned.rotation.y = -THREE.MathUtils.degToRad(component.rotation);
+  group.add(turned);
+  const block = (w: number, h: number, d: number, color: string, x: number, y: number, z: number) =>
+    add(turned, box(w, h, d), material(color), x, y, z);
+
+  // Dudukan dan pin mengikuti posisi pad yang sudah diputar, jadi ditambahkan ke group luar.
+  for (const pad of pads) {
+    const x = pad.x - component.x;
+    const z = pad.y - component.y;
+    add(group, box(2.54, 3, 2.54), material(COLORS.black), x, 1.5, z);
+    add(group, box(0.64, 2.2, 0.64), material(COLORS.pad, { metalness: 0.7 }), x, 5.3, z);
+  }
+
+  const outline = MODULE_OUTLINES[component.footprint];
+  const width = outline.x2 - outline.x1 - 0.5;
+  const depth = outline.y2 - outline.y1 - (component.footprint === "ARDUINO_NANO" ? 1.8 : 0.5);
+  const centerX = (outline.x1 + outline.x2) / 2;
+  const color =
+    component.footprint === "ARDUINO_NANO" ? COLORS.nano : component.footprint === "DFPLAYER_MINI" ? COLORS.dfplayer : COLORS.rtc;
+  block(width, 1.2, depth, color, centerX, 3.6, 0);
+
+  if (component.footprint === "ARDUINO_NANO") {
+    // USB di sisi bawah pada rotasi 0, menonjol sedikit dari PCB modul.
+    block(7.6, 3.8, 9, COLORS.metal, 0, 6.1, 17.8);
+    block(7, 1, 7, COLORS.black, 0, 4.7, -2).rotation.y = Math.PI / 4;
+    block(4, 1, 4, COLORS.metal, 0, 4.7, -13);
+    block(3, 1.4, 3, COLORS.metal, 0, 4.9, 8);
+  } else if (component.footprint === "DFPLAYER_MINI") {
+    // Slot microSD di sisi atas.
+    block(12, 2, 11, COLORS.metal, 0, 5.2, -4.5);
+    block(6, 1, 6, COLORS.black, 0, 4.7, 5.5);
+  } else {
+    add(turned, cylinder(10, 1.5), material(COLORS.black), 25, 4.95, 0);
+    add(turned, cylinder(8.5, 1.8), material(COLORS.metal), 25, 5.9, 0);
+    block(7.5, 1.6, 10, COLORS.black, 10, 5, 0);
+  }
+}
+
 /** Badan komponen, relatif terhadap titik tengah komponen. */
 function body(group: THREE.Group, component: Component, pads: PlacedPad[]) {
   const name = component.footprint;
@@ -62,6 +106,7 @@ function body(group: THREE.Group, component: Component, pads: PlacedPad[]) {
     add(group, box(turned ? d : w, h, turned ? w : d), material(color), midX, y, midZ);
 
   if (name === "MOUNTING_HOLE_M3") return;
+  if (Object.hasOwn(MODULE_OUTLINES, name)) return moduleBody(group, component, pads);
   if (name === "0603" || name === "0805" || name === "1206") {
     const [w, d] = name === "0603" ? [1.6, 0.8] : name === "0805" ? [2, 1.25] : [3.2, 1.6];
     slab(w, 0.55, d, component.ref.startsWith("C") ? COLORS.tan : component.ref.startsWith("D") ? COLORS.led : COLORS.black);

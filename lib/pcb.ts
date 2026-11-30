@@ -7,6 +7,9 @@ import { z } from "zod";
 export const MAX_COMPONENTS = 80;
 export const MAX_NETS = 150;
 export const MAX_BOARD_MM = 150;
+export const MAX_VALUE_CHARS = 60;
+export const MAX_BOARD_NAME_CHARS = 120;
+export const MAX_NOTES_CHARS = 4000;
 
 export type Pad = {
   pin: string;
@@ -57,7 +60,22 @@ const FIXED: Record<string, () => Pad[]> = {
     tht(3, -3.25, 2.25, 2, 1.1),
     tht(4, 3.25, 2.25, 2, 1.1),
   ],
+  // Modul siap colok. Pad adalah lubang untuk header; ukuran badan ada di MODULE_OUTLINES.
+  ARDUINO_NANO: () => dualRow(30, 2.54, 7.62, (pin, x, y) => tht(pin, x, y, 1.7, 1.0)),
+  DFPLAYER_MINI: () => dualRow(16, 2.54, 8.89, (pin, x, y) => tht(pin, x, y, 1.7, 1.0)),
+  RTC_DS3231: () => inline(6, 1.7, 1.0).map((pad) => ({ ...pad, x: 0, y: pad.x })),
   MOUNTING_HOLE_M3: () => [{ pin: "", x: 0, y: 0, w: 3.2, h: 3.2, round: true, drill: 3.2, plated: false }],
+};
+
+/**
+ * Batas badan modul pada rotasi 0, relatif terhadap x,y komponen. Badan modul lebih besar
+ * daripada barisan pinnya, jadi ikut dihitung saat cek tabrakan. Ukurannya nominal dan
+ * bisa berbeda antar merek.
+ */
+export const MODULE_OUTLINES: Record<string, Box> = {
+  ARDUINO_NANO: { x1: -9.25, y1: -22.5, x2: 9.25, y2: 22.5 },
+  DFPLAYER_MINI: { x1: -10.5, y1: -10.5, x2: 10.5, y2: 10.5 },
+  RTC_DS3231: { x1: -1.5, y1: -11, x2: 36.5, y2: 11 },
 };
 
 /** Dua baris, pin 1 di kiri atas, bernomor turun di kiri lalu naik di kanan. */
@@ -80,7 +98,13 @@ export const FOOTPRINT_GUIDE = `Footprints (use these exact strings):
 - DIP-4 to DIP-40 (even count), SOIC-8 to SOIC-28 (even count): standard IC numbering.
 - PINHEADER-1 to PINHEADER-40: single row, 2.54 mm pitch, pin 1 at the top at rotation 0. Use for connectors, power input, and plug-in modules.
 - TACT_6MM: push button. Pins 1-2 are internally connected, pins 3-4 are internally connected; pressing joins the two pairs.
-- MOUNTING_HOLE_M3: 3.2 mm screw hole, no pins.`;
+- MOUNTING_HOLE_M3: 3.2 mm screw hole, no pins.
+
+Plug-in modules. Use these instead of pin headers when the module itself sits on this board. Their outline covers the whole module body, so no other component may be placed inside it.
+- ARDUINO_NANO: 18.5 x 45 mm at rotation 0, two rows of 15 pins 15.24 mm apart. At rotation 0 the USB port is at the bottom (use rotation 180 for USB at the top). Pins: 1 D1/TX, 2 D0/RX, 3 RST, 4 GND, 5 D2, 6 D3, 7 D4, 8 D5, 9 D6, 10 D7, 11 D8, 12 D9, 13 D10, 14 D11, 15 D12, 16 D13, 17 3V3, 18 AREF, 19 A0, 20 A1, 21 A2, 22 A3, 23 A4/SDA, 24 A5/SCL, 25 A6, 26 A7, 27 5V, 28 RST, 29 GND, 30 VIN.
+- DFPLAYER_MINI: 21 x 21 mm, two rows of 8 pins 17.78 mm apart. At rotation 0 the SD card slot is at the top. Pins: 1 VCC, 2 RX, 3 TX, 4 DAC_R, 5 DAC_L, 6 SPK_2, 7 GND, 8 SPK_1, 9 IO1, 10 GND, 11 IO2, 12 ADKEY1, 13 ADKEY2, 14 USB+, 15 USB-, 16 BUSY.
+- RTC_DS3231: ZS-042 style module plugged in by its 6-pin side. x,y is the center of the pin row, NOT of the body: at rotation 0 the row is vertical and the 38 x 22 mm body extends toward +X (rotation 90: toward +Y, 180: toward -X, 270: toward -Y). Pins: 1 32K, 2 SQW, 3 SCL, 4 SDA, 5 VCC, 6 GND. If the user has a different RTC module or wires it with a cable, use a PINHEADER instead.
+When replacing pin headers with a module, remove those headers and move every net pin to the matching module pin number by signal name.`;
 
 /** Pad dari sebuah footprint pada rotasi 0, atau null bila nama tidak dikenal. */
 export function footprintPads(name: string): Pad[] | null {
@@ -105,7 +129,7 @@ const coord = z.number().min(-50).max(MAX_BOARD_MM + 50);
 
 export const componentSchema = z.object({
   ref: z.string().regex(/^[A-Za-z]{1,4}[0-9]{1,3}$/, "Gunakan format seperti R1 atau U2"),
-  value: z.string().max(60),
+  value: z.string().max(MAX_VALUE_CHARS),
   footprint: z.string().refine((name) => footprintPads(name) !== null, "Footprint tidak dikenal"),
   x: coord,
   y: coord,
@@ -124,13 +148,13 @@ export const netSchema = z.object({
 });
 
 export const boardSchema = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().min(1).max(MAX_BOARD_NAME_CHARS),
   width: z.number().min(10).max(MAX_BOARD_MM),
   height: z.number().min(10).max(MAX_BOARD_MM),
   trackWidth: z.number().min(0.2).max(1),
   components: z.array(componentSchema).max(MAX_COMPONENTS),
   nets: z.array(netSchema).max(MAX_NETS),
-  notes: z.string().max(4000),
+  notes: z.string().max(MAX_NOTES_CHARS),
 });
 
 export const boardOperationSchema = z.discriminatedUnion("op", [
@@ -174,14 +198,17 @@ export type PlacedPad = Pad & { ref: string; /** "R1.2" */ id: string };
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+/** Putar titik sebesar rotasi komponen (searah jarum jam pada koordinat papan). */
+function turn(x: number, y: number, rotation: number): [number, number] {
+  for (let angle = 0; angle < rotation; angle += 90) [x, y] = [-y, x];
+  return [x, y];
+}
+
 /** Pad satu komponen dalam koordinat papan. */
 export function placedPads(component: Component): PlacedPad[] {
   return (footprintPads(component.footprint) ?? []).map((pad) => {
-    let { x, y, w, h } = pad;
-    for (let turn = 0; turn < component.rotation; turn += 90) {
-      [x, y] = [-y, x];
-      [w, h] = [h, w];
-    }
+    const [x, y] = turn(pad.x, pad.y, component.rotation);
+    const [w, h] = component.rotation % 180 === 0 ? [pad.w, pad.h] : [pad.h, pad.w];
     return {
       ...pad,
       x: round(component.x + x),
@@ -196,8 +223,19 @@ export function placedPads(component: Component): PlacedPad[] {
 
 export type Box = { x1: number; y1: number; x2: number; y2: number };
 
-/** Kotak pembatas pad ditambah jarak 0,25 mm. Dipakai untuk silkscreen dan cek tabrakan. */
+/** Badan modul, atau kotak pembatas pad ditambah 0,25 mm. Dipakai untuk silkscreen dan cek tabrakan. */
 export function courtyard(component: Component): Box {
+  if (Object.hasOwn(MODULE_OUTLINES, component.footprint)) {
+    const outline = MODULE_OUTLINES[component.footprint];
+    const [ax, ay] = turn(outline.x1, outline.y1, component.rotation);
+    const [bx, by] = turn(outline.x2, outline.y2, component.rotation);
+    return {
+      x1: round(component.x + Math.min(ax, bx)),
+      y1: round(component.y + Math.min(ay, by)),
+      x2: round(component.x + Math.max(ax, bx)),
+      y2: round(component.y + Math.max(ay, by)),
+    };
+  }
   const pads = placedPads(component);
   const margin = 0.25;
   return {

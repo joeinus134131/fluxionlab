@@ -1,7 +1,17 @@
 import { AiError, askModel, askValidated, parseJson, type Provider } from "./ai";
 import type { Attachment } from "./attachments";
 import type { Turn } from "./conversation-store";
-import { boardSchema, FOOTPRINT_GUIDE, MAX_BOARD_MM, MAX_COMPONENTS, MAX_NETS, type Board } from "./pcb";
+import {
+  boardSchema,
+  FOOTPRINT_GUIDE,
+  MAX_BOARD_MM,
+  MAX_BOARD_NAME_CHARS,
+  MAX_COMPONENTS,
+  MAX_NETS,
+  MAX_NOTES_CHARS,
+  MAX_VALUE_CHARS,
+  type Board,
+} from "./pcb";
 import { analyzeBoard } from "./pcb-analysis";
 import { log } from "./log";
 
@@ -15,6 +25,8 @@ Units are mm. (0,0) is the top-left corner of the board, X goes right, Y goes do
 ${FOOTPRINT_GUIDE}
 
 Each net has a width in mm. Use 0 for the board trackWidth. Widen power and high-current nets (for example 0.5 to 1.0), but keep 0 or at most 0.4 for nets that end on SOIC or SOT23 pads.
+
+Text limits: each component value is at most ${MAX_VALUE_CHARS} characters (a short part label such as "10k pull-up"; put explanations in notes), the board name at most ${MAX_BOARD_NAME_CHARS}, notes at most ${MAX_NOTES_CHARS}.
 
 Netlist: each net lists its pins as "REF.PIN", for example "R1.2". A pin belongs to at most one net. Leave unused pins out. There is no copper pour, so GND must be a net like any other.
 
@@ -60,8 +72,24 @@ const OUTPUT_SCHEMA = object({
 
 type Options = { provider: Provider; model: string; current: Board; signal: AbortSignal; history?: Turn[] };
 
-function parseBoard(text: string): Board {
-  const result = boardSchema.safeParse(parseJson(text));
+const clip = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : value);
+
+/** Label yang kepanjangan dipotong; satu teks bebas tidak boleh menggagalkan seluruh desain. */
+function clipTexts(data: unknown) {
+  if (!data || typeof data !== "object") return data;
+  const board = data as Record<string, unknown>;
+  return {
+    ...board,
+    name: clip(board.name, MAX_BOARD_NAME_CHARS),
+    notes: clip(board.notes, MAX_NOTES_CHARS),
+    components: Array.isArray(board.components)
+      ? board.components.map((c) => (c && typeof c === "object" ? { ...c, value: clip(c.value, MAX_VALUE_CHARS) } : c))
+      : board.components,
+  };
+}
+
+export function parseBoard(text: string): Board {
+  const result = boardSchema.safeParse(clipTexts(parseJson(text)));
   if (!result.success) {
     const issue = result.error.issues[0];
     throw new AiError(`Desain PCB dari model tidak valid (${issue.path.join(".")}: ${issue.message}).`);
