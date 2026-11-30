@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./files";
-import type { PublicSettings, SettingsOperation } from "./settings";
+import { aiOptionsSchema, DEFAULT_AI_OPTIONS, type PublicSettings, type SettingsOperation } from "./settings";
 
 // Kunci disimpan sebagai teks biasa di komputer ini; hanya pemilik file yang bisa membacanya.
 const FILE = path.join(process.cwd(), ".data", "settings.json");
@@ -13,6 +13,8 @@ const settingsSchema = z.object({
   connections: z.array(
     z.object({ id: z.string(), name: z.string(), baseUrl: z.string(), model: z.string(), apiKey: z.string() }),
   ),
+  // File lama tanpa bagian ini tetap terbaca.
+  ai: aiOptionsSchema.default(DEFAULT_AI_OPTIONS),
 });
 
 type Settings = z.infer<typeof settingsSchema>;
@@ -20,7 +22,7 @@ type Settings = z.infer<typeof settingsSchema>;
 export class SettingsError extends Error {}
 
 export function readSettings(): Settings {
-  if (!existsSync(FILE)) return { claudeApiKey: "", connections: [] };
+  if (!existsSync(FILE)) return { claudeApiKey: "", connections: [], ai: DEFAULT_AI_OPTIONS };
   try {
     return settingsSchema.parse(JSON.parse(readFileSync(FILE, "utf8")));
   } catch {
@@ -43,6 +45,7 @@ export function publicSettings(): PublicSettings {
   return {
     claude: describeKey(settings.claudeApiKey),
     connections: settings.connections.map(({ apiKey, ...connection }) => ({ ...connection, ...describeKey(apiKey) })),
+    ai: settings.ai,
   };
 }
 
@@ -50,6 +53,8 @@ export function applySettings(operation: SettingsOperation): PublicSettings {
   const settings = readSettings();
   if (operation.op === "setClaudeKey") {
     settings.claudeApiKey = operation.apiKey;
+  } else if (operation.op === "setAiOptions") {
+    settings.ai = operation.options;
   } else if (operation.op === "deleteConnection") {
     settings.connections = settings.connections.filter((c) => c.id !== operation.id);
   } else {

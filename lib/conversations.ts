@@ -1,7 +1,7 @@
 // Tipe dan validasi percakapan. Aman dipakai di browser (tidak berisi akses file).
 import { z } from "zod";
 
-export const CONVERSATION_KINDS = ["scene", "pcb"] as const;
+export const CONVERSATION_KINDS = ["scene", "pcb", "sketch"] as const;
 export type ConversationKind = (typeof CONVERSATION_KINDS)[number];
 
 export const MAX_CONVERSATIONS = 50;

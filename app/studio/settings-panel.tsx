@@ -15,6 +15,95 @@ const EMPTY = { id: "", name: "", baseUrl: "", model: "", apiKey: "" };
 
 type Props = { settings: PublicSettings | null; onChange: (settings: PublicSettings) => void };
 
+function AiOptionsForm({
+  options,
+  busy,
+  save,
+}: {
+  options: PublicSettings["ai"];
+  busy: boolean;
+  save: (operation: SettingsOperation, success: string) => Promise<boolean>;
+}) {
+  const optional = (value: FormDataEntryValue | null) => (String(value ?? "").trim() === "" ? null : Number(value));
+  return (
+    <form
+      // Isi form diatur ulang bila pengaturan berubah dari tempat lain.
+      key={JSON.stringify(options)}
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        save(
+          {
+            op: "setAiOptions",
+            options: {
+              timeoutSec: Number(data.get("timeoutSec")),
+              maxTokens: optional(data.get("maxTokens")),
+              temperature: optional(data.get("temperature")),
+              extraInstructions: String(data.get("extraInstructions") ?? ""),
+            },
+          },
+          "Pengaturan AI disimpan.",
+        );
+      }}
+    >
+      <h3 className="text-sm font-semibold">Perilaku AI</h3>
+      <label className="block text-sm">
+        Batas waktu per panggilan (detik)
+        <input
+          name="timeoutSec"
+          className={`${inputClass} mt-1`}
+          type="number"
+          min={1}
+          max={900}
+          step="any"
+          required
+          defaultValue={options.timeoutSec}
+        />
+      </label>
+      <label className="block text-sm">
+        Batas token jawaban
+        <input
+          name="maxTokens"
+          className={`${inputClass} mt-1`}
+          type="number"
+          min={256}
+          max={128000}
+          step={1}
+          placeholder="Kosong: 64000 (Claude) atau bawaan penyedia"
+          defaultValue={options.maxTokens ?? ""}
+        />
+      </label>
+      <label className="block text-sm">
+        Temperature (hanya model API kompatibel OpenAI)
+        <input
+          name="temperature"
+          className={`${inputClass} mt-1`}
+          type="number"
+          min={0}
+          max={2}
+          step="any"
+          placeholder="Kosong: bawaan penyedia"
+          defaultValue={options.temperature ?? ""}
+        />
+      </label>
+      <label className="block text-sm">
+        Instruksi tambahan untuk semua permintaan AI
+        <textarea
+          name="extraInstructions"
+          className={`${inputClass} mt-1 min-h-20`}
+          maxLength={2000}
+          placeholder="Contoh: jawab singkat, pakai komponen yang mudah dibeli di Indonesia"
+          defaultValue={options.extraInstructions}
+        />
+      </label>
+      <button className={primaryClass} disabled={busy}>
+        Simpan pengaturan AI
+      </button>
+    </form>
+  );
+}
+
 export function SettingsPanel({ settings, onChange }: Props) {
   const [claudeKey, setClaudeKey] = useState("");
   const [form, setForm] = useState(EMPTY);
@@ -181,6 +270,8 @@ export function SettingsPanel({ settings, onChange }: Props) {
           )}
         </div>
       </form>
+
+      <AiOptionsForm options={settings.ai} busy={busy} save={save} />
 
       <p className="text-xs opacity-60">
         Kunci disimpan sebagai teks biasa di komputer ini (.data/settings.json, tidak masuk git) dan tidak dikirim

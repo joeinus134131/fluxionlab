@@ -1,3 +1,5 @@
+import { buildBom, bomCsv } from "./bom";
+import { csv } from "./csv";
 import { placedPads, type Board, type PlacedPad } from "./pcb";
 import { CLEARANCE, EDGE_CLEARANCE, VIA_DRILL, VIA_SIZE, type Point, type Routing } from "./pcb-router";
 import { PIN1_DOT, silkscreen, SILK_WIDTH } from "./pcb-silk";
@@ -71,31 +73,8 @@ function drillFile(height: number, holes: { x: number; y: number; d: number }[])
   return lines.join("\n");
 }
 
-const csv = (rows: (string | number)[][]) =>
-  rows
-    .map((row) =>
-      row
-        .map((cell) => {
-          let text = String(cell);
-          // Cegah teks dari AI dibaca sebagai rumus oleh aplikasi spreadsheet.
-          if (typeof cell === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-          return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-        })
-        .join(","),
-    )
-    .join("\n") + "\n";
-
-export function billOfMaterials(board: Board) {
-  const groups = new Map<string, { value: string; footprint: string; refs: string[] }>();
-  for (const { ref, value, footprint } of board.components) {
-    if (footprint === "MOUNTING_HOLE_M3") continue;
-    const key = JSON.stringify([value, footprint]);
-    const group = groups.get(key) ?? { value, footprint, refs: [] };
-    group.refs.push(ref);
-    groups.set(key, group);
-  }
-  return [...groups.values()];
-}
+/** Dipertahankan untuk kode lama: baris BOM dengan isian manual. */
+export const billOfMaterials = buildBom;
 
 export function productionFiles(board: Board, routing: Routing): Record<string, string> {
   const { width, height } = board;
@@ -162,10 +141,7 @@ export function productionFiles(board: Board, routing: Routing): Record<string, 
     "outline.gko": outline.toString(),
     "drill-pth.drl": drillFile(height, plated),
     ...(unplated.length ? { "drill-npth.drl": drillFile(height, unplated) } : {}),
-    "bom.csv": csv([
-      ["Referensi", "Nilai", "Footprint", "Jumlah"],
-      ...billOfMaterials(board).map((g) => [g.refs.join(" "), g.value, g.footprint, g.refs.length]),
-    ]),
+    "bom.csv": bomCsv(board),
     "posisi-komponen.csv": csv([
       ["Referensi", "Nilai", "Footprint", "X (mm)", "Y (mm)", "Rotasi"],
       ...board.components

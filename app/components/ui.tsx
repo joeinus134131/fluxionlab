@@ -16,7 +16,7 @@ type TabsProps<K extends string> = {
 export function Tabs<K extends string>({ label, tabs, active, onChange }: TabsProps<K>) {
   return (
     <div
-      className="flex border-b border-current/15"
+      className="flex overflow-x-auto border-b border-current/15"
       role="tablist"
       aria-label={label}
       onKeyDown={(event) => {
@@ -42,7 +42,7 @@ export function Tabs<K extends string>({ label, tabs, active, onChange }: TabsPr
           aria-selected={active === key}
           aria-controls="tab-panel"
           tabIndex={active === key ? 0 : -1}
-          className={`flex-1 border-b-2 py-2.5 text-sm ${active === key ? "border-indigo-500 font-semibold" : "border-transparent opacity-60"}`}
+          className={`flex-1 border-b-2 px-2 py-2.5 text-sm whitespace-nowrap ${active === key ? "border-indigo-500 font-semibold" : "border-transparent opacity-60"}`}
           onClick={() => onChange(key)}
         >
           {text}

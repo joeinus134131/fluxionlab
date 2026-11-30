@@ -16,6 +16,7 @@ import { writeFileAtomic } from "./files";
 import { log } from "./log";
 import { boardDocument } from "./pcb-store";
 import { sceneDocument } from "./scene-store";
+import { sketchDocument } from "./sketch-store";
 
 // Tiap percakapan punya riwayat chat dan desainnya sendiri. Desain percakapan aktif adalah
 // dokumen yang sedang dibuka (dipakai juga oleh REST dan MCP); desain percakapan lain disimpan di sini.
@@ -48,7 +49,7 @@ const fileSchema = z.object({ activeId: z.string(), conversations: z.array(conve
 type Conversation = z.infer<typeof conversationSchema>;
 type Data = z.infer<typeof fileSchema>;
 
-const documents = { scene: sceneDocument, pcb: boardDocument };
+const documents = { scene: sceneDocument, pcb: boardDocument, sketch: sketchDocument };
 
 const dataDirectory = () => path.join(process.cwd(), ".data");
 const indexFile = (kind: ConversationKind) => path.join(dataDirectory(), `conversations-${kind}.json`);

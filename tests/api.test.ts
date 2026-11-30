@@ -6,7 +6,6 @@ import { blinker } from "./helpers";
 import { enterTemporaryDirectory } from "./helpers";
 
 enterTemporaryDirectory();
-process.env.FLUXION_AI_TIMEOUT_MS = "1500";
 delete process.env.FLUXION_API_TOKEN;
 
 const sceneRoute = await import("@/app/api/scene/route");
@@ -59,6 +58,11 @@ before(async () => {
     connection: { name: "tiruan", baseUrl, model: "mock", apiKey: KEY },
   });
   connection = (await response.json()).connections[0].id;
+  // Batas waktu AI diatur dari pengaturan, bukan environment.
+  await call(settingsRoute.POST, {
+    op: "setAiOptions",
+    options: { timeoutSec: 1.5, maxTokens: null, temperature: null, extraInstructions: "" },
+  });
 });
 after(() => {
   provider.closeAllConnections();

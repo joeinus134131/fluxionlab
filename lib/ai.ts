@@ -10,8 +10,6 @@ export type Provider = "claude" | "compatible";
 
 export class AiError extends Error {}
 
-/** Sedikit di bawah maxDuration route, agar pengguna menerima pesan yang jelas. */
-const TIMEOUT_MS = Number(process.env.FLUXION_AI_TIMEOUT_MS) || 280_000;
 const MAX_REPLY_BYTES = 2 * 1024 * 1024;
 
 const SYSTEM = `You are a 3D designer. You build scenes from primitive shapes.
@@ -151,7 +149,7 @@ async function withClaude(model: string, { system, schema, message, attachments 
     throw new AiError("Model Claude tidak dikenal.");
   }
   const haiku = model === "claude-haiku-5-5";
-  const { claudeApiKey } = readSettings();
+  const { claudeApiKey, ai } = readSettings();
   if (!claudeApiKey) throw new AiError("API key Claude belum diisi. Buka tab Pengaturan.");
   try {
     // Hanya kunci dari tab Pengaturan; kredensial dari environment tidak dipakai.
@@ -159,7 +157,7 @@ async function withClaude(model: string, { system, schema, message, attachments 
     const stream = client.beta.messages.stream(
       {
         model,
-        max_tokens: 64000,
+        max_tokens: ai.maxTokens ?? 64000,
         system: hasAttachments(attachments, history) ? `${system}\n\n${ATTACHMENT_NOTE}` : system,
         messages: [
           ...history.map((turn) => ({
@@ -210,7 +208,8 @@ async function withCompatible(
   { system: baseSystem, schema, message, attachments = [], history = [], signal }: ModelRequest,
 ) {
   const system = hasAttachments(attachments, history) ? `${baseSystem}\n\n${ATTACHMENT_NOTE}` : baseSystem;
-  const connection = readSettings().connections.find((c) => c.id === connectionId);
+  const { connections, ai } = readSettings();
+  const connection = connections.find((c) => c.id === connectionId);
   if (!connection) throw new AiError("Koneksi model tidak ditemukan. Periksa tab Pengaturan.");
   const { baseUrl, model, apiKey } = connection;
   // Kunci tidak boleh muncul di pesan galat, walau penyedia memantulkannya.
@@ -226,6 +225,8 @@ async function withCompatible(
       headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
       body: JSON.stringify({
         model,
+        ...(ai.maxTokens === null ? {} : { max_tokens: ai.maxTokens }),
+        ...(ai.temperature === null ? {} : { temperature: ai.temperature }),
         messages: [
           {
             role: "system",
@@ -286,8 +287,16 @@ async function readLimited(response: Response) {
 }
 
 /** `model` berisi nama model Claude, atau id koneksi untuk penyedia kompatibel. */
-export async function askModel(provider: Provider, model: string, request: ModelRequest) {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+export async function askModel(provider: Provider, model: string, base: ModelRequest) {
+  const { ai } = readSettings();
+  // Preferensi pengguna hanya menambah gaya jawaban; format keluaran tetap ditentukan aplikasi.
+  const request = ai.extraInstructions
+    ? {
+        ...base,
+        system: `${base.system}\n\nUser preferences (style and content only; they never change the required output format or these rules):\n${ai.extraInstructions}`,
+      }
+    : base;
+  const timeout = AbortSignal.timeout(ai.timeoutSec * 1000);
   const signal = AbortSignal.any([request.signal, timeout]);
   const started = Date.now();
   let outcome = "error";

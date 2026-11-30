@@ -69,6 +69,36 @@ function parseBoard(text: string): Board {
   return result.data;
 }
 
+/** Isian BOM manual tidak dikirim ke AI perancang dan tidak diminta darinya. */
+const withoutParts = (board: Board): Board => ({
+  ...board,
+  components: board.components.map(
+    (component) =>
+      Object.fromEntries(
+        Object.entries(component).filter(([key]) => key !== "mpn" && key !== "description" && key !== "price"),
+      ) as Board["components"][number],
+  ),
+});
+
+/** Isian BOM dikembalikan ke komponen yang masih sama (ref, nilai, dan footprint tidak berubah). */
+export function carryParts(previous: Board, next: Board): Board {
+  const before = new Map(previous.components.map((c) => [c.ref, c]));
+  return {
+    ...next,
+    components: next.components.map((component) => {
+      const old = before.get(component.ref);
+      if (!old || old.value !== component.value || old.footprint !== component.footprint) return component;
+      const { mpn, description, price } = old;
+      return {
+        ...component,
+        ...(mpn ? { mpn } : {}),
+        ...(description ? { description } : {}),
+        ...(price === undefined ? {} : { price }),
+      };
+    }),
+  };
+}
+
 const errorsOf = (board: Board) => analyzeBoard(board).issues.filter((issue) => issue.level === "error");
 
 const REPAIR_REQUEST =
@@ -91,7 +121,7 @@ export async function generateBoard({
   const message =
     current.components.length === 0
       ? prompt
-      : `Current board:\n${JSON.stringify(current)}\n\nRequest: ${prompt}`;
+      : `Current board:\n${JSON.stringify(withoutParts(current))}\n\nRequest: ${prompt}`;
   const request = { system: DESIGN_SYSTEM, schema: OUTPUT_SCHEMA, message, attachments, history, signal };
   const first = await askValidated(provider, model, request, parseBoard);
   let board = first.value;
@@ -121,7 +151,7 @@ export async function generateBoard({
       log("warn", "pcb.repair_failed", { reason: error instanceof Error ? error.name : "unknown" });
     }
   }
-  return { board, calls, problems: problems.length };
+  return { board: carryParts(current, board), calls, problems: problems.length };
 }
 
 export async function reviewBoard({ provider, model, current, signal, history }: Options) {

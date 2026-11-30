@@ -8,6 +8,10 @@ import { applyOperation, getState } from "@/lib/scene-store";
 import { boardSchema, componentSchema, FOOTPRINT_GUIDE, type BoardOperation } from "@/lib/pcb";
 import { analyzeBoard } from "@/lib/pcb-analysis";
 import { applyBoardOperation, getBoardState } from "@/lib/pcb-store";
+import { buildBom, bomTotals } from "@/lib/bom";
+import { getInspectionState } from "@/lib/inspection-store";
+import { MAX_ENTITIES, newEntitySchema, sketchInputSchema, type SketchOperation } from "@/lib/sketch";
+import { applySketchOperation, getSketchState } from "@/lib/sketch-store";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +80,85 @@ function registerBoardTools(server: McpServer) {
   );
 }
 
+const SKETCH_GUIDE =
+  "2D CAD sketch (floor plans, parts, diagrams). X right, Y up, unit is the sketch unit (mm, cm or m). " +
+  "Entity types: line(x1,y1,x2,y2), rect(x,y,w,h), circle(cx,cy,r), arc(cx,cy,r,start,end in degrees counter-clockwise), " +
+  "polyline(points,closed), wall(x1,y1,x2,y2,thickness), text(x,y,text,height), dim(x1,y1,x2,y2,offset; length is automatic). Every entity has a layer name.";
+
+function runSketch(operation: SketchOperation) {
+  try {
+    return text(applySketchOperation(operation));
+  } catch (error) {
+    return { ...text({ error: (error as Error).message }), isError: true };
+  }
+}
+
+function registerSketchTools(server: McpServer) {
+  server.registerTool(
+    "get_sketch",
+    { description: `Read the current 2D CAD sketch, including entity ids. ${SKETCH_GUIDE}`, annotations: { readOnlyHint: true } },
+    async () => text(getSketchState()),
+  );
+  server.registerTool(
+    "set_sketch",
+    { description: `Replace the whole sketch. ${SKETCH_GUIDE}`, inputSchema: sketchInputSchema.shape },
+    async (sketch) => runSketch({ op: "replace", sketch }),
+  );
+  server.registerTool(
+    "add_entities",
+    {
+      description: `Add entities to the sketch. ${SKETCH_GUIDE}`,
+      inputSchema: { entities: z.array(newEntitySchema).min(1).max(MAX_ENTITIES) },
+    },
+    async ({ entities }) => runSketch({ op: "add", entities }),
+  );
+  server.registerTool(
+    "update_entity",
+    {
+      description: "Change fields of one sketch entity (not id or type), for example {x1: 0, y2: 3000}.",
+      inputSchema: { id: z.string(), patch: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])) },
+    },
+    async ({ id, patch }) => runSketch({ op: "update", id, patch }),
+  );
+  server.registerTool(
+    "move_entities",
+    {
+      description: "Move sketch entities by (dx, dy) in sketch units.",
+      inputSchema: { ids: z.array(z.string()).min(1), dx: z.number(), dy: z.number() },
+    },
+    async (args) => runSketch({ op: "move", ...args }),
+  );
+  server.registerTool(
+    "remove_entities",
+    { description: "Delete sketch entities by id.", inputSchema: { ids: z.array(z.string()).min(1) } },
+    async ({ ids }) => runSketch({ op: "remove", ids }),
+  );
+  server.registerTool("undo_sketch", { description: "Revert the last sketch change." }, async () => runSketch({ op: "undo" }));
+  server.registerTool("redo_sketch", { description: "Reapply the last undone sketch change." }, async () => runSketch({ op: "redo" }));
+}
+
+function registerReadTools(server: McpServer) {
+  server.registerTool(
+    "get_bom",
+    {
+      description: "Read the PCB bill of materials: rows grouped by value and footprint, with MPN, description, unit price and totals.",
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const rows = buildBom(getBoardState().board);
+      return text({ rows, totals: bomTotals(rows) });
+    },
+  );
+  server.registerTool(
+    "get_inspection",
+    {
+      description: "Read the PCB inspection report: verdict, summary and findings (from photos, design review or manual entries).",
+      annotations: { readOnlyHint: true },
+    },
+    async () => text(getInspectionState()),
+  );
+}
+
 function createServer() {
   const server = new McpServer({ name: "fluxion3d", version: "0.1.0" });
 
@@ -111,6 +194,8 @@ function createServer() {
   server.registerTool("redo", { description: "Reapply the last undone scene change." }, async () => run({ op: "redo" }));
 
   registerBoardTools(server);
+  registerReadTools(server);
+  registerSketchTools(server);
 
   return server;
 }

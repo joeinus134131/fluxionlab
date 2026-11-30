@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EMPTY_INSPECTION, type InspectionRequest, type InspectionState } from "@/lib/inspection";
 import { EMPTY_BOARD, type BoardOperation, type BoardState, type Component } from "@/lib/pcb";
 import { productionFiles, zip } from "@/lib/pcb-export";
 import { ConversationPanel, useConversations } from "../components/conversations";
@@ -10,6 +11,8 @@ import { SettingsPanel } from "../studio/settings-panel";
 import { download } from "../studio/three-utils";
 import { PcbAiPanel } from "./ai-panel";
 import type { Layers } from "./board-view";
+import { BomPanel } from "./bom-panel";
+import { InspectionPanel } from "./inspection-panel";
 import { BoardSettings, CheckPanel, ComponentPanel, NetPanel, rotated } from "./info-panels";
 import PcbCanvas from "./pcb-canvas";
 import { useAnalysis } from "./use-analysis";
@@ -17,6 +20,8 @@ import { useAnalysis } from "./use-analysis";
 const TABS = [
   ["ai", "AI"],
   ["components", "Komponen"],
+  ["bom", "BOM"],
+  ["inspect", "Inspeksi"],
   ["check", "Cek"],
   ["settings", "Pengaturan"],
 ] as const;
@@ -42,6 +47,8 @@ export default function PcbEditor() {
   const [settings, setSettings] = useSettings();
   const conversations = useConversations("pcb", state?.version, accept);
   const [aiBusy, setAiBusy] = useState(false);
+  const inspectionDoc = useDocument<InspectionState, InspectionRequest>("/api/inspection");
+  const inspection = inspectionDoc.state?.inspection ?? EMPTY_INSPECTION;
   // Ref seperti "R1" bisa ada di papan lain, jadi pilihan dilepas saat ganti percakapan.
   const conversationId = conversations.view?.activeId;
   const [shownConversation, setShownConversation] = useState(conversationId);
@@ -95,6 +102,8 @@ export default function PcbEditor() {
   const active = board.components.find((c) => c.ref === selected);
   const problemCount = pending ? 0 : analysis.issues.length;
   const fileName = board.name.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 60) || "pcb";
+
+  const activeIssues = inspection.findings.filter((f) => f.status === "open" || f.status === "confirmed").length;
 
   const exportGerber = () => {
     if (
@@ -214,16 +223,24 @@ export default function PcbEditor() {
         </div>
       </section>
 
-      <aside className="flex min-h-0 flex-col border-current/15 lg:w-96 lg:border-l">
+      <aside className="flex min-h-0 flex-col border-current/15 lg:w-[26rem] lg:border-l">
         <Tabs
           label="Panel desain PCB"
           tabs={TABS.map(([key, label]) =>
-            key === "check" && problemCount > 0 ? ([key, `${label} (${problemCount})`] as const) : ([key, label] as const),
+            key === "check" && problemCount > 0
+              ? ([key, `${label} (${problemCount})`] as const)
+              : key === "inspect" && activeIssues > 0
+                ? ([key, `${label} (${activeIssues})`] as const)
+                : ([key, label] as const),
           )}
           active={tab}
           onChange={setTab}
         />
-        {error && <p role="alert" className="m-3 rounded-md bg-red-500/15 p-2 text-sm text-red-500">{error}</p>}
+        {(error || inspectionDoc.error) && (
+          <p role="alert" className="m-3 rounded-md bg-red-500/15 p-2 text-sm text-red-500">
+            {error || inspectionDoc.error}
+          </p>
+        )}
         <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto p-3">
           {/* Panel AI tetap terpasang agar prompt, review, dan prosesnya tidak hilang saat pindah tab. */}
           <div hidden={tab !== "ai"}>
@@ -253,6 +270,29 @@ export default function PcbEditor() {
               </p>
             </div>
           )}
+          {tab === "bom" && (
+            <BomPanel
+              board={board}
+              fileName={fileName}
+              settings={settings}
+              send={send}
+              onResult={accept}
+              onOpenSettings={() => setTab("settings")}
+            />
+          )}
+          {/* Foto dan hasil inspeksi tetap ada saat pindah tab. */}
+          <div hidden={tab !== "inspect"}>
+            <InspectionPanel
+              board={board}
+              fileName={fileName}
+              inspection={inspection}
+              send={inspectionDoc.send}
+              onResult={inspectionDoc.accept}
+              settings={settings}
+              onOpenSettings={() => setTab("settings")}
+              onBusyChange={setAiBusy}
+            />
+          </div>
           {tab === "check" && <CheckPanel board={board} analysis={analysis} checking={pending} />}
           {tab === "settings" && <SettingsPanel settings={settings} onChange={setSettings} />}
         </div>

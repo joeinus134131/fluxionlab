@@ -25,6 +25,22 @@ const FEATURES = [
     title: "Review PCB",
     text: "Minta AI mengulas rangkaian, atau memperbaiki tabrakan komponen dan sambungan yang gagal.",
   },
+  {
+    title: "Inspeksi PCB dengan AI",
+    text: "Unggah foto papan untuk dicek jembatan solder, komponen hilang atau terbalik, dan jalur rusak, lengkap dengan penanda area. Bisa juga tulis temuan sendiri tanpa AI.",
+  },
+  {
+    title: "BOM yang bisa diedit",
+    text: "Daftar komponen dengan MPN, deskripsi, dan harga yang Anda isi sendiri, total biaya, dan ekspor CSV. Saran AI untuk kolom kosong bersifat opsional.",
+  },
+  {
+    title: "Sketsa CAD 2D",
+    text: "Gambar denah rumah atau sketsa apa pun dengan garis, dinding, lingkaran, busur, teks, dan ukuran. Gambar manual atau minta AI dari deskripsi atau foto sketsa; ekspor SVG dan DXF.",
+  },
+  {
+    title: "AI sepenuhnya milik Anda",
+    text: "Masukkan API key dari penyedia yang sudah Anda langgan (Claude atau API kompatibel OpenAI), lalu atur model, batas waktu, dan instruksi tambahan sendiri. Tidak ada pengaturan lewat file environment.",
+  },
 ];
 
 const STEPS = [
@@ -36,9 +52,9 @@ const STEPS = [
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-4xl px-6 py-16">
-      <h1 className="max-w-2xl text-4xl font-semibold tracking-tight">Desain objek 3D dan PCB dengan bantuan AI</h1>
+      <h1 className="max-w-2xl text-4xl font-semibold tracking-tight">Desain objek 3D, PCB, dan sketsa CAD dengan bantuan AI</h1>
       <p className="mt-4 max-w-2xl text-lg opacity-70">
-        FluxionLab adalah studio desain yang berjalan di komputer Anda, dari ide sampai file untuk mesin cetak 3D dan pabrik PCB.
+        FluxionLab adalah studio desain yang berjalan di komputer Anda, dari ide sampai file untuk mesin cetak 3D, pabrik PCB, dan aplikasi CAD.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <Link
@@ -49,6 +65,9 @@ export default function Home() {
         </Link>
         <Link href="/pcb" className="rounded-md border border-current/25 px-5 py-2.5 font-medium hover:bg-current/5">
           Buka Desain PCB
+        </Link>
+        <Link href="/cad" className="rounded-md border border-current/25 px-5 py-2.5 font-medium hover:bg-current/5">
+          Buka Sketsa CAD
         </Link>
       </div>
 

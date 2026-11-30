@@ -110,6 +110,10 @@ export const componentSchema = z.object({
   x: coord,
   y: coord,
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+  // Isian BOM manual (tab BOM). AI tidak mengisinya saat merancang; saran AI hanya lewat tombol di tab BOM.
+  mpn: z.string().max(80).optional(),
+  description: z.string().max(200).optional(),
+  price: z.number().min(0).max(1_000_000).optional(),
 });
 
 export const netSchema = z.object({

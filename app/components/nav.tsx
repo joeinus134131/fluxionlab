@@ -7,6 +7,7 @@ const MENU = [
   { href: "/", label: "Beranda" },
   { href: "/studio", label: "Desain 3D" },
   { href: "/pcb", label: "Desain PCB" },
+  { href: "/cad", label: "Sketsa CAD" },
 ];
 
 export default function Nav() {

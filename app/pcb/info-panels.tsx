@@ -2,7 +2,6 @@
 
 import { netWidth, type Board, type BoardOperation, type Component } from "@/lib/pcb";
 import type { Analysis } from "@/lib/pcb-analysis";
-import { billOfMaterials } from "@/lib/pcb-export";
 import { buttonClass, inputClass } from "../components/ui";
 
 type ComponentProps = {
@@ -77,7 +76,6 @@ export function ComponentPanel({ board, selected, onSelect, send }: ComponentPro
 
 export function CheckPanel({ board, analysis, checking }: { board: Board; analysis: Analysis; checking: boolean }) {
   const { issues } = analysis;
-  const bom = billOfMaterials(board);
   return (
     <div className="space-y-5">
       <section className="space-y-2">
@@ -108,31 +106,6 @@ export function CheckPanel({ board, analysis, checking }: { board: Board; analys
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Catatan desain</h3>
           <p className="whitespace-pre-wrap text-sm opacity-80">{board.notes}</p>
-        </section>
-      )}
-      {bom.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="text-sm font-semibold">Daftar komponen (BOM)</h3>
-          <table className="w-full text-left text-xs">
-            <thead className="opacity-60">
-              <tr>
-                <th className="py-1 font-medium">Referensi</th>
-                <th className="font-medium">Nilai</th>
-                <th className="font-medium">Footprint</th>
-                <th className="text-right font-medium">Jml</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bom.map((row) => (
-                <tr key={row.refs[0]} className="border-t border-current/10 align-top">
-                  <td className="py-1 pr-2">{row.refs.join(", ")}</td>
-                  <td className="pr-2">{row.value}</td>
-                  <td>{row.footprint}</td>
-                  <td className="text-right">{row.refs.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </section>
       )}
     </div>
