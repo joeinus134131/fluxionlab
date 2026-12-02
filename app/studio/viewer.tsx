@@ -6,6 +6,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { Scene, SceneObject } from "@/lib/scene";
 import { draggedPosition } from "@/lib/scene-drag";
 import { ViewButton, ViewControls } from "../components/view-controls";
+import { disposeOverlay } from "./cfd-vis";
 import { buildGroup, disposeGroup } from "./three-utils";
 
 type Props = {
@@ -16,6 +17,10 @@ type Props = {
   onMove: (id: string, position: SceneObject["position"]) => Promise<unknown>;
   /** Dinaikkan setiap kali pengguna meminta tampilan dipusatkan. */
   fitRequest: number;
+  /** Overlay hasil simulasi CFD (koordinat scene). Viewer yang membuangnya saat diganti atau dilepas. */
+  overlay?: THREE.Object3D | null;
+  /** Objek dibuat transparan agar hasil di dalamnya terlihat. */
+  ghost?: boolean;
 };
 
 type World = {
@@ -38,7 +43,7 @@ type Drag = {
 };
 
 export default function Viewer(props: Props) {
-  const { scene, selectedId, fitRequest } = props;
+  const { scene, selectedId, fitRequest, overlay = null, ghost = false } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<World | null>(null);
   const propsRef = useRef(props);
@@ -288,14 +293,26 @@ export default function Viewer(props: Props) {
     if (replaced) world.fit();
   }, [scene, revision]);
 
-  // Sorotan dipisah agar memilih objek tidak membangun ulang scene di tengah seretan.
+  // Sorotan dan mode hantu dipisah agar tidak membangun ulang scene di tengah seretan.
   useEffect(() => {
     for (const child of (worldRef.current?.group?.children ?? []) as THREE.Mesh[]) {
-      (child.material as THREE.MeshStandardMaterial).emissive.set(
-        child.userData.id === selectedId ? "#3b4fd8" : "#000000",
-      );
+      const mat = child.material as THREE.MeshStandardMaterial;
+      mat.emissive.set(child.userData.id === selectedId ? "#3b4fd8" : "#000000");
+      // Mode hantu untuk melihat hasil CFD di dalam benda.
+      mat.setValues({ transparent: ghost, opacity: ghost ? 0.18 : 1, depthWrite: !ghost });
     }
-  }, [scene, selectedId, revision]);
+  }, [scene, selectedId, revision, ghost]);
+
+  // Overlay CFD: dipasang ke dunia 3D dan dibuang begitu diganti atau dilepas.
+  useEffect(() => {
+    const world = worldRef.current;
+    if (!world || !overlay) return;
+    world.root.add(overlay);
+    return () => {
+      world.root.remove(overlay);
+      disposeOverlay(overlay);
+    };
+  }, [overlay]);
 
   useEffect(() => {
     if (fitRequest > 0) worldRef.current?.fit();

@@ -32,6 +32,7 @@ FluxionLab membantu Anda membawa ide menjadi file untuk mesin cetak 3D dan pabri
 - **Edit langsung:** seret objek di canvas untuk memindahkannya secara mendatar. Tahan `Shift` (atau pakai tombol Naik-turun) untuk mengubah tinggi. Bidang datar harus dipilih dulu sebelum bisa diseret.
 - **Edit manual:** atur properti, duplikat, urungkan, dan ulangi.
 - **Ekspor:** GLB, OBJ, STL, dan JSON. Pada STL, sumbu Z menghadap ke atas, titik terendah berada di Z=0, 1 satuan = 1 mm, dan objek `plane` dilewati.
+- **Simulasi CFD (tab CFD):** uji aliran udara dan panas pada desain Anda, misalnya enclosure dengan kipas dan lubang ventilasi. Beri tiap objek peran (padat, sumber panas dengan daya dalam W, kipas dengan arah dan kecepatan, atau rongga udara), pilih mode terowongan angin atau udara terbuka (konveksi alami), lalu jalankan. Hasilnya tampil langsung di canvas sebagai irisan suhu atau kecepatan, garis aliran, dan suhu tertinggi tiap sumber panas. Solver berjalan di Web Worker pada browser Anda dan berhenti sendiri saat sudah stabil. Peran objek tersimpan di browser (bukan di scene).
 
 ### Desain PCB (`/pcb`)
 
@@ -153,8 +154,9 @@ fluxionlab/
 │   ├── api/          # Endpoint AI, scene, PCB, MCP, pengaturan, percakapan
 │   ├── components/   # Komponen UI bersama
 │   ├── pcb/          # Editor PCB
-│   └── studio/       # Studio 3D
+│   └── studio/       # Studio 3D, termasuk panel dan worker CFD
 ├── lib/              # Logika inti: model AI, penyimpanan, router, DRC, ekspor
+│   └── cfd/          # Voxelisasi scene, solver lattice Boltzmann + suhu, streamline
 ├── tests/            # Test otomatis (node:test)
 └── .github/          # Workflow CI
 ```
@@ -217,6 +219,12 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) berjalan pada setiap
 **3D**
 - Bentuk masih berupa primitif, dan belum ada operasi boolean.
 - Bentuk yang bertumpuk tidak digabung saat ekspor STL.
+
+**CFD**
+- Hasilnya kualitatif, untuk membandingkan desain dan menemukan titik panas, bukan angka final. Solver memakai lattice Boltzmann D3Q19 dengan model turbulensi Smagorinsky, lapisan batas tidak terurai, dan konduktivitas padatan yang sangat tinggi dibatasi demi kestabilan.
+- Fitur yang lebih tipis dari satu sel grid tampil lebih tebal, dan objek yang jauh lebih kecil dari satu sel tidak muncul (panel CFD memberi peringatan). Naikkan resolusi bila perlu.
+- Belum ada radiasi, kelembapan, atau tekanan jatuh kipas dari kurva P-Q. Kipas dimodelkan sebagai daerah yang mendorong udara ke kecepatan target.
+- Peran objek tersimpan di `localStorage` browser, belum di scene, sehingga tidak ikut ekspor JSON dan tidak terlihat oleh AI atau MCP.
 
 **Percakapan**
 - Hanya ada satu percakapan aktif per bagian (3D dan PCB). Semua tab browser, MCP, dan REST berbagi percakapan aktif tersebut.

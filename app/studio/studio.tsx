@@ -6,6 +6,7 @@ import { ConversationPanel, useConversations } from "../components/conversations
 import { historyShortcut, useDocument, useSettings, useShortcuts } from "../components/hooks";
 import { buttonClass, Tabs } from "../components/ui";
 import { AiPanel } from "./ai-panel";
+import { CfdPanel, type CfdVisual } from "./cfd-panel";
 import { ConnectPanel } from "./connect-panel";
 import { ObjectPanel } from "./object-panel";
 import { SettingsPanel } from "./settings-panel";
@@ -15,6 +16,7 @@ import Viewer from "./viewer";
 const TABS = [
   ["ai", "AI"],
   ["objects", "Objek"],
+  ["cfd", "CFD"],
   ["connect", "Koneksi"],
   ["settings", "Pengaturan"],
 ] as const;
@@ -27,6 +29,7 @@ export default function Studio() {
   const [settings, setSettings] = useSettings();
   const conversations = useConversations("scene", state?.version, accept);
   const [aiBusy, setAiBusy] = useState(false);
+  const [cfdVisual, setCfdVisual] = useState<CfdVisual>({ overlay: null, ghost: false });
 
   useShortcuts((event) => {
     const history = historyShortcut(event);
@@ -101,6 +104,8 @@ export default function Studio() {
         <div className="h-[60vh] min-h-0 lg:h-auto lg:flex-1">
           <Viewer
             fitRequest={fitRequest}
+            overlay={cfdVisual.overlay}
+            ghost={cfdVisual.ghost}
             onMove={(id, position) => send({ op: "update", id, patch: { position } })}
             scene={scene}
             selectedId={selectedId}
@@ -179,6 +184,10 @@ export default function Studio() {
           {tab === "objects" && (
             <ObjectPanel scene={scene} selectedId={selectedId} onSelect={setSelectedId} send={send} />
           )}
+          {/* Panel CFD tetap terpasang agar simulasi yang berjalan dan hasilnya tidak hilang saat pindah tab. */}
+          <div hidden={tab !== "cfd"}>
+            <CfdPanel scene={scene} sceneVersion={state.version} onVisual={setCfdVisual} />
+          </div>
           {tab === "connect" && <ConnectPanel />}
           {tab === "settings" && <SettingsPanel settings={settings} onChange={setSettings} />}
         </div>
